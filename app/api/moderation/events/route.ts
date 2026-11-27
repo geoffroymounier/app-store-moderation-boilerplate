@@ -1,17 +1,24 @@
+import { after } from "next/server";
+
 import type { ListingEventBatch } from "@/lib/fanvue/events";
+import { enqueueEvents, processPendingReviews } from "@/lib/moderation/store";
 
 export const dynamic = "force-dynamic";
 
-/**
- * The webhook. The Fanvue API posts here each time listings are submitted or
- * edited, up to 100 events in a request. Answer with a 2xx once the events are
- * safe with you. Any other answer makes the API send the request again, three
- * times in all.
- *
- * TODO (yours): decide what happens to the events.
- */
+let worker = Promise.resolve();
+
 export async function POST(request: Request) {
   const { events } = (await request.json()) as ListingEventBatch;
-  void events;
-  return Response.json({ message: "not implemented" }, { status: 501 });
+  await enqueueEvents(events);
+
+  after(() => {
+    worker = worker.then(async () => {
+      while (await processPendingReviews()) {
+        // Drain pending batches until the queue is empty or a batch fails.
+      }
+    }).catch((error) => console.error("Moderation worker failed", error));
+    return worker;
+  });
+
+  return Response.json({ accepted: events.length }, { status: 202 });
 }

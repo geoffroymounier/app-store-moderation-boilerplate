@@ -1,19 +1,22 @@
 import { ReviewQueue } from "@/components/ReviewQueue";
-import { fetchEveryListing } from "@/lib/moderation/fetch-every-listing";
-import { reviewListings } from "@/lib/moderation/rules";
+import { getQueuePage } from "@/lib/moderation/store";
 
-// Rendered on every request, so the cost below is paid on every request.
 export const dynamic = "force-dynamic";
 
-/**
- * The queue, the slow way: fetch every listing, review them all and render
- * every row. `npm run measure` says what that costs.
- *
- * TODO (yours): read one page from `src/lib/moderation/store.ts`, with the
- * page number and size from `searchParams`.
- */
-export default async function ReviewQueuePage() {
-  const rows = reviewListings(await fetchEveryListing());
+function positiveInteger(value: string | string[] | undefined, fallback: number): number {
+  const number = typeof value === "string" ? Number(value) : NaN;
+  return Number.isSafeInteger(number) && number > 0 ? number : fallback;
+}
 
-  return <ReviewQueue rows={rows} />;
+export default async function ReviewQueuePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string | string[]; size?: string | string[] }>;
+}) {
+  const query = await searchParams;
+  const size = Math.min(positiveInteger(query.size, 15), 50);
+  const page = Math.min(positiveInteger(query.page, 1), Math.floor(Number.MAX_SAFE_INTEGER / size));
+  const { rows, total } = await getQueuePage(page, size);
+
+  return <ReviewQueue rows={rows} total={total} page={page} size={size} />;
 }
